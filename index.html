@@ -175,6 +175,7 @@ body.booting .view{visibility:hidden}
       <p class="sub" style="margin:0">عشان نرحب فيك كل يوم باسمك.</p>
       <input class="field" id="onbName" type="text" maxlength="30" placeholder="اكتب اسمك" aria-label="اسمك">
       <button class="btn" type="submit">التالي</button>
+      <button class="lnk" type="button" id="onbLogin" hidden>عندك حساب؟ سجّل دخول</button>
     </form>
     <form class="onb" id="onb2" style="display:none" autocomplete="off">
       <div class="steps"><i class="on"></i><i class="on"></i></div>
@@ -501,6 +502,7 @@ function startOnb(){
   pick=have.length?have:[];
   for(const[nm,t,on,dw]of SUGG)if(!pick.some(p=>p.name===nm))pick.push({name:nm,t,dw,on:!have.length&&!!on});
   $('#onbName').value=S.name||'';
+  $('#onbLogin').hidden=!(sb&&!user);
   $('#onb1').style.display='';$('#onb2').style.display='none';
   setTimeout(()=>$('#onbName').focus(),50);
 }
@@ -710,6 +712,7 @@ function arErr(e){
 $('#authSwitch').addEventListener('click',()=>{setMode(authMode==='in'?'up':'in');authMsg('')});
 $('#authForgot').addEventListener('click',()=>{setMode('forgot');authMsg('');$('#authEmail').focus()});
 $('#authGuest').addEventListener('click',()=>{setGuest(true);enterApp()});
+$('#onbLogin').addEventListener('click',()=>{setGuest(false);showAuth('in')});
 $('#gBtn').addEventListener('click',async()=>{
   if(!navigator.onLine){authMsg('ما فيه إنترنت. اتصل وجرب مرة ثانية');return}
   authBusy(true);authMsg('');
