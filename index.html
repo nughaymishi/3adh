@@ -164,7 +164,6 @@ body.booting .view{visibility:hidden}
         <button class="lnk" type="button" id="authSwitch">ما عندك حساب؟ سجّل جديد</button>
         <button class="lnk" type="button" id="authForgot">نسيت الرمز؟</button>
       </div>
-      <button class="ghost" type="button" id="authGuest">كمّل بدون حساب (بياناتك تنحفظ على هذا الجهاز بس)</button>
     </form>
   </section>
 
@@ -687,7 +686,6 @@ function setMode(m){
   $('#authSwitch').style.display=m==='newpw'?'none':'';
   $('#authSwitch').textContent=m==='in'?'ما عندك حساب؟ سجّل جديد':m==='up'?'عندك حساب؟ سجّل دخول':'رجوع لتسجيل الدخول';
   $('#authForgot').style.display=m==='in'?'':'none';
-  $('#authGuest').style.display=m==='newpw'?'none':'';
 }
 function showAuth(m,msg){
   cls.remove('booting','onboarding');cls.add('authing');
@@ -711,7 +709,6 @@ function arErr(e){
 }
 $('#authSwitch').addEventListener('click',()=>{setMode(authMode==='in'?'up':'in');authMsg('')});
 $('#authForgot').addEventListener('click',()=>{setMode('forgot');authMsg('');$('#authEmail').focus()});
-$('#authGuest').addEventListener('click',()=>{setGuest(true);enterApp()});
 $('#onbLogin').addEventListener('click',()=>{setGuest(false);showAuth('in')});
 $('#gBtn').addEventListener('click',async()=>{
   if(!navigator.onLine){authMsg('ما فيه إنترنت. اتصل وجرب مرة ثانية');return}
@@ -776,7 +773,8 @@ async function onSignedIn(u){
 }
 function boot(){
   if(!sb){enterApp();return}
-  if(isGuest()||S.owner)enterApp();else cls.add('booting');
+  setGuest(false);
+  if(S.owner)enterApp();else cls.add('booting');
   sb.auth.onAuthStateChange((ev,session)=>{setTimeout(()=>{   /* outside the callback, as Supabase advises */
     if(ev==='PASSWORD_RECOVERY'){recovering=true;user=session&&session.user;showAuth('newpw');return}
     if(recovering)return;
@@ -784,7 +782,7 @@ function boot(){
     if(session&&session.user&&(ev==='SIGNED_IN'||ev==='INITIAL_SESSION')){if(!user||user.id!==session.user.id)onSignedIn(session.user);return}
     if(ev==='INITIAL_SESSION'&&!session){
       if(cls.contains('booting'))showAuth('in');
-      else if(S.owner&&!isGuest()&&navigator.onLine)showAuth('in','سجّل دخول مرة ثانية عشان نكمل حفظ بياناتك في حسابك.');
+      else if(S.owner&&navigator.onLine)showAuth('in','سجّل دخول مرة ثانية عشان نكمل حفظ بياناتك في حسابك.');
       renderSync();
     }
   },0)});
