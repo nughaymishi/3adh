@@ -68,6 +68,12 @@ nav div{display:flex;gap:4px;width:100%;max-width:560px}
 nav button{flex:1;min-height:52px;border:0;background:none;border-radius:12px;display:grid;place-items:center;gap:0;font-size:13px;color:var(--mute);cursor:pointer;padding:4px}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
 nav button[aria-current=page]{color:var(--acc);font-weight:700}
+.daynav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 2px}
+.daynav button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:12px;padding:8px 12px;min-height:40px;font:inherit;font-size:14px;cursor:pointer}
+.daynav button:disabled{opacity:.35;cursor:default}
+.daynav .back{border-color:var(--acc);color:var(--acc);font-weight:600}
+.pastnote{background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);border-radius:12px;padding:8px 12px;font-size:14px;margin:10px 0 0}
+button.hrow{width:100%;background:none;border:0;border-bottom:1px solid var(--line);color:inherit;font:inherit;text-align:inherit;cursor:pointer}
 .hrow{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .hrow .d{font-size:14px}.hrow .d small{display:block;color:var(--mute);font-size:12px}
 .bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
@@ -202,13 +208,15 @@ body.booting .view{visibility:hidden}
         <p class="sub" id="dateH"></p>
       </div>
     </div>
+    <div class="daynav"><button type="button" id="dayPrev">› اليوم اللي قبل</button><button type="button" id="dayNext">اليوم اللي بعد ‹</button></div>
+    <p class="pastnote" id="pastNote" hidden></p>
     <ul class="list" id="todayList"></ul>
     <div id="todayFoot"></div>
   </section>
 
   <section class="view" id="v-history" aria-label="السجل">
     <h1>السجل</h1>
-    <p class="sub">نسبة إنجازك في الأيام السابقة</p>
+    <p class="sub">نسبة إنجازك في الأيام السابقة. اضغط على أي يوم عشان تعدّل عليه</p>
     <div class="stats" id="stats" style="margin-top:18px"></div>
     <div id="histList"></div>
   </section>
@@ -373,8 +381,11 @@ function checkDone(){
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
 checkDone();
 
-function today(){
-  const k=dayKey();
+let viewKey=null;            /* null = today; otherwise a past day being edited */
+const MAXBACK=30;
+const curKey=()=>viewKey||dayKey();
+function today(){return dayData(dayKey())}
+function dayData(k){
   const act=S.habits.filter(h=>activeOn(h,keyDate(k).getDay()));
   if(!S.days[k])S.days[k]={done:[],total:act.length};
   const d=S.days[k];
@@ -396,20 +407,32 @@ function doneMsg(){const st=streakNow();return st>=2?'كفو! هذا اليوم 
 
 /* ---------- today ---------- */
 let lastKey=dayKey(),popId=null;
+const daysBetween=(a,b)=>Math.round((keyDate(b)-keyDate(a))/864e5);
+function setView(k){viewKey=(!k||k===dayKey())?null:k;popId=null;renderToday();window.scrollTo(0,0)}
+function shiftDay(n){const dt=keyDate(curKey());dt.setDate(dt.getDate()+n);const k=kOf(dt),tk=dayKey();if(k>tk||daysBetween(k,tk)>MAXBACK)return;setView(k)}
+$('#dayPrev').addEventListener('click',()=>shiftDay(-1));
+$('#dayNext').addEventListener('click',()=>shiftDay(1));
 function renderToday(){
-  const d=today(),wd=keyDate(dayKey()).getDay(),hs=sorted().filter(h=>activeOn(h,wd)),done=new Set(d.done);
+  if(viewKey&&(viewKey>=dayKey()||daysBetween(viewKey,dayKey())>MAXBACK))viewKey=null;
+  const vk=curKey(),isPast=!!viewKey;
+  const d=(isPast&&!S.days[vk])?{done:[]}:dayData(vk),wd=keyDate(vk).getDay(),hs=sorted().filter(h=>activeOn(h,wd)),done=new Set(d.done);
   const total=hs.length,c=hs.filter(h=>done.has(h.id)).length,p=total?Math.round(c/total*100):0;
   $('#pct').textContent=n(p)+'٪';
   $('#cnt').textContent=total?n(c)+' من '+n(total):'';
   $('#ringFg').style.strokeDashoffset=String(314.16*(1-p/100));
-  const now=new Date(),hr=now.getHours();
-  $('#greet').textContent=(hr>=4&&hr<12?'صباح الخير':'مساء الخير')+(S.name?'، '+S.name:'');
+  const now=isPast?keyDate(vk):new Date(),hr=new Date().getHours();
+  const ago=isPast?daysBetween(vk,dayKey()):0;
+  $('#greet').textContent=isPast?(ago===1?'أمس':ago===2?'قبل يومين':'قبل '+n(ago)+(ago<=10?' أيام':' يوم')):(hr>=4&&hr<12?'صباح الخير':'مساء الخير')+(S.name?'، '+S.name:'');
+  $('#pastNote').hidden=!isPast;if(isPast)$('#pastNote').textContent='تعدّل على يوم سابق. علّم اللي سويته وارجع لليوم.';
+  $('#dayPrev').disabled=daysBetween(vk,dayKey())>=MAXBACK;
+  const nx=$('#dayNext');nx.textContent=isPast?(ago===1?'ارجع لليوم ‹':'اليوم اللي بعد ‹'):'اليوم اللي بعد ‹';nx.disabled=!isPast;nx.classList.toggle('back',isPast&&ago===1);
   $('#dateG').textContent=now.toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long',day:'numeric',month:'long'});
   try{$('#dateH').textContent=now.toLocaleDateString('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric'})}catch(e){}
-  const nm=nowM(),open=hs.filter(h=>!done.has(h.id));
+  const nm=isPast?Infinity:nowM(),open=hs.filter(h=>!done.has(h.id));
   const ef=effMap(),past=open.filter(h=>ef.get(h.id)<=nm);
   let cur=open[0];
   if(past.length){cur=past[0];for(const h of past)if(ef.get(h.id)>ef.get(cur.id))cur=h}
+  if(isPast)cur=null;
   const curLabel=cur&&ef.get(cur.id)<=nm?'الحين':'التالية';
   $('#todayList').innerHTML=hs.length?hs.map(h=>{
     const isD=done.has(h.id),isC=cur&&cur.id===h.id;
@@ -417,12 +440,12 @@ function renderToday(){
       <span class="bx"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
       <span class="nm">${esc(h.name)}</span>${isC?`<span class="tag">${curLabel}</span>`:''}</button></li>`}).join('')
     :'<li class="empty">ما عندك عادات للحين. أضفها من الإعدادات.</li>';
-  $('#todayFoot').innerHTML=total&&c===total?'<p class="alldone">'+esc(doneMsg())+'</p>':'';
+  $('#todayFoot').innerHTML=total&&c===total?'<p class="alldone">'+esc(isPast?'كفو! هذا اليوم كامل':doneMsg())+'</p>':'';
   popId=null;
 }
 $('#todayList').addEventListener('click',e=>{
   const b=e.target.closest('.item');if(!b)return;
-  const d=today(),id=b.dataset.id,i=d.done.indexOf(id);
+  const d=dayData(curKey()),id=b.dataset.id,i=d.done.indexOf(id);
   if(i>-1)d.done.splice(i,1);else{d.done.push(id);popId=id;if(navigator.vibrate)try{navigator.vibrate(12)}catch(_){}}
   save();renderToday();
 });
@@ -439,10 +462,13 @@ function renderHistory(){
   $('#stats').innerHTML=!keys.length?'':`<div class="stat"><b>${n(avg)}٪</b><span>معدل آخر ٧ أيام</span></div><div class="stat"><b>${n(streak)}</b><span>أيام متتالية كاملة</span></div><div class="stat"><b>${n(full)}</b><span>أيام كاملة</span></div>`;
   $('#histList').innerHTML=keys.length?keys.slice(0,60).map(k=>{
     const d=S.days[k],p=pctOf(k),dt=keyDate(k);
-    return `<div class="hrow"><div class="d">${esc(dt.toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long'}))}<small>${esc(dt.toLocaleDateString('ar-SA-u-ca-gregory',{day:'numeric',month:'long'}))}</small></div>
-      <div class="bar" role="img" aria-label="${n(p)}٪"><i style="width:${p}%"></i></div><b>${n(p)}٪</b></div>`}).join('')
+    const can=daysBetween(k,tk)<=MAXBACK;
+    return `<${can?'button type="button" data-k="'+esc(k)+'"':'div'} class="hrow"><div class="d">${esc(dt.toLocaleDateString('ar-SA-u-ca-gregory',{weekday:'long'}))}<small>${esc(dt.toLocaleDateString('ar-SA-u-ca-gregory',{day:'numeric',month:'long'}))}</small></div>
+      <div class="bar" role="img" aria-label="${n(p)}٪"><i style="width:${p}%"></i></div><b>${n(p)}٪</b></${can?'button':'div'}>`}).join('')
     :'<p class="empty">السجل يبدأ من بكرة. كل يوم يمر ينضاف هنا مع نسبة إنجازه.</p>';
 }
+
+$('#histList').addEventListener('click',e=>{const b=e.target.closest('button.hrow');if(!b)return;show('today');setView(b.dataset.k)});
 
 /* ---------- settings ---------- */
 const grip='<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
@@ -816,7 +842,7 @@ function show(v){
   if(v==='history')renderHistory();if(v==='settings')renderSettings();if(v==='today')renderToday();
   window.scrollTo(0,0);
 }
-document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){if(b.dataset.v==='today')viewKey=null;show(b.dataset.v)}});
 
 /* welcome every time the app is opened */
 let helloT=0,hiddenAt=0;
@@ -838,7 +864,7 @@ $('#hello').addEventListener('click',()=>{clearTimeout(helloT);$('#hello').class
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(S.onboarded&&hiddenAt&&Date.now()-hiddenAt>10*60000)hello()});
 
 function renderAll(){renderToday();renderSettings();if($('#v-history').classList.contains('on'))renderHistory()}
-function tick(){const k=dayKey();if(k!==lastKey){lastKey=k;today();persistLocal();renderAll()}else renderToday()}
+function tick(){const k=dayKey();if(k!==lastKey){lastKey=k;viewKey=null;today();persistLocal();renderAll()}else renderToday()}
 setInterval(tick,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 
